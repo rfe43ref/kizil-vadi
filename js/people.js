@@ -1,0 +1,45 @@
+// İnsanlar: parçalı gövde, canlandırma, yaya ve polis davranışı.
+import * as T from 'three';
+import * as W from './world.js';
+import { geo, doku } from './heykel.js';
+const { clamp, lerp, height, wrapA } = W, CAP = 44;
+const SK = ['#e8b890', '#d8a47c', '#c08a60', '#f0c8a4', '#a87048'], SH = ['#8c3428', '#4c5c6c', '#d8ccb0', '#5c5c3c', '#b08840', '#6c4438', '#3c3430', '#a87860'], PN = ['#3c3028', '#54483c', '#28282c', '#6c5c48', '#3c4858'], HT = ['#3c2a1c', '#6c5038', '#1c1816', '#a08860', '#5c5248'], HR = ['#1c1410', '#2c1c12', '#5a3a1c', '#101010', '#8a8480'];
+const NEAR = 12, YAKIN = 17, CIFT = ['arm', 'fore', 'leg', 'shin', 'boot'], KUCUK = ['faceL', 'faceR', 'kas', 'biyik', 'band', 'yaka', 'tie', 'beard'], PARTS = [...'torso yaka hip belt arm fore leg shin boot head kas hair long scarf hat band beard biyik mask tie vest ceket coat dress gun rifle'.split(' ').map(k => [k]), ['handL', 'hand'], ['handR', 'hand', 1], ['faceL', 'face'], ['faceR', 'face', 1]], BT = ['#3c2416', '#22160f', '#5a3820', '#1a1614'];
+const pk = a => a[Math.random() * a.length | 0];
+export class Crowd {
+  constructor(scene) {
+    const mat = doku(new T.MeshPhongMaterial({ vertexColors: true, shininess: 14, specular: '#1c1a18' }), 'kumas');
+    this.m = {}; for (const [k, g, fl] of PARTS) for (const L of [0, 1]) { const n = CIFT.includes(k) ? 2 : 1, c = (L ? CAP : NEAR) * n, I = new T.InstancedMesh(geo(g || k, L, fl), mat, c); I.instanceColor = new T.InstancedBufferAttribute(new Float32Array(c * 3).fill(1), 3); I.frustumCulled = false; I.castShadow = !KUCUK.includes(k); I.receiveShadow = !L; I.count = 0; scene.add(I); this.m[k + L] = I; }
+    const N = (p, y = 0, x = 0) => { const o = new T.Object3D(); o.position.set(x, y, 0); p && p.add(o); return o; }; const r = this.r = { root: N() }; r.hip = N(r.root, .92); r.torso = N(r.hip, .08); r.head = N(r.torso, .575); for (const [k, x] of [['L', 1], ['R', -1]]) { r['a' + k] = N(r.torso, .462, x * .2); r['f' + k] = N(r['a' + k], -.28); r['l' + k] = N(r.hip, -.03, x * .085); r['s' + k] = N(r['l' + k], -.43); r['e' + k] = N(r.head, 0, x * .036); } this.list = []; this.c = new T.Color();
+  }
+  look(o = {}) { const f = o.f ?? Math.random() < .35; return f ? { skin: pk(SK), shirt: pk(SH), pants: '#2c2420', hair: pk(HR), sleeve: 1, hs: 'long', dress: 1, s: .95, ...o } : { skin: pk(SK), shirt: pk(SH), pants: pk(PN), hair: pk(HR), sleeve: 1, hs: Math.random() < .85 ? 'hat' : 'hair', hatC: pk(HT), beard: Math.random() < .45, vest: Math.random() < .4 ? pk(HT) : null, tie: Math.random() < .35 ? pk(SH) : null, coat: Math.random() < .25 ? pk(HT) : null, s: 1.02, ...o }; }
+  spawn(x, z, o = {}) { const p = { x, z, y: height(x, z), yaw: Math.random() * 6.28, v: 0, t: Math.random() * 9, st: 'walk', hp: 40, vx: 0, vz: 0, vy: 0, l: this.look(o.l), punch: 0, aim: 0, dn: 0, ...o }; delete p.l0; this.list.push(p); return p; }
+  remove(p) { const i = this.list.indexOf(p); if (i >= 0) this.list.splice(i, 1); p.dead = 1; }
+  pose(p) {
+    const r = this.r, s = Math.sin(p.t), c = Math.cos(p.t), v = p.v, k = clamp(v / 1.5), run = clamp((v - 2.6) / 2.4); r.root.position.set(p.x, p.y, p.z); r.root.rotation.set(0, p.yaw, 0); r.root.scale.setScalar(p.l.s || 1); for (const n in r) if (n !== 'root') r[n].rotation.set(0, 0, 0); r.hip.position.y = .92;
+    r.hip.position.y = .92; if (p.ride) { const h = p.ride, gl = clamp((h.v - 5) / 4), q = Math.sin(h.t) * gl; r.root.rotation.x = h.pitch * .5; r.root.position.y += q * .07; r.torso.rotation.x = .08 + gl * .32 + q * .06; r.head.rotation.x = -gl * .25; r.lL.rotation.set(-1.0, 0, .42); r.lR.rotation.set(-1.0, 0, -.42); r.sL.rotation.x = r.sR.rotation.x = 1.0; r.aL.rotation.set(-.75 - q * .1, 0, -.12); r.fL.rotation.x = -.55; r.aR.rotation.set(-.6 - q * .1, 0, .1); r.fR.rotation.x = -.6; if (p.aim > 0) { const e = wrapA((p.ay ?? p.yaw) - p.yaw); r.torso.rotation.y = clamp(e, -1.5, 1.5) * .8; r.aR.rotation.set(-1.5 - gl * .3 - (p.ap || 0), 0, 0); r.fR.rotation.x = 0; r.aL.rotation.set(-1.4, -.5, 0); } return; } if (p.swim) { r.root.position.y -= .95; r.hip.rotation.x = 1.15; r.head.rotation.x = -.95; r.aL.rotation.set(-1.6 + s * 1.3, 0, .5); r.aR.rotation.set(-1.6 - s * 1.3, 0, -.5); r.lL.rotation.x = .3 + s * .4; r.lR.rotation.x = .3 - s * .4; return; }
+    if (p.dn > 0) { const q = clamp(p.dn * 4); r.hip.position.y = lerp(.92, .16, q); r.hip.rotation.x = -1.5 * q; r.aL.rotation.set(-.4, 0, 1.3 * q); r.aR.rotation.set(-.2, 0, -1 * q); r.lL.rotation.x = -.35 * q; r.sL.rotation.x = .7 * q; return; }
+    if (p.air) { r.lL.rotation.x = -.9; r.sL.rotation.x = 1.1; r.lR.rotation.x = .2; r.sR.rotation.x = .7; r.aL.rotation.set(-.6, 0, .7); r.aR.rotation.set(-.6, 0, -.7); r.torso.rotation.x = .1; return; }
+    const A = (.5 + run * .45) * k; r.hip.position.y = .92 - .03 * k + Math.abs(c) * .04 * k - run * .02; r.torso.rotation.set(.03 + run * .24, s * .12 * k, 0); r.head.rotation.set(-run * .16, k ? 0 : Math.sin(p.t * .35) * .4, 0); r.lL.rotation.x = -s * A; r.lR.rotation.x = s * A; r.sL.rotation.x = Math.max(0, c) * (.75 + run) * k + .05; r.sR.rotation.x = Math.max(0, -c) * (.75 + run) * k + .05; const sw = (.42 + run * .5) * k; r.aL.rotation.set(s * sw, 0, .1 + run * .1); r.aR.rotation.set(-s * sw, 0, -.1 - run * .1); r.fL.rotation.x = r.fR.rotation.x = -.18 - run * 1.3;
+    if (p.st === 'flee') { r.aL.rotation.set(-2.5 + s * .3, 0, .4); r.aR.rotation.set(-2.5 - s * .3, 0, -.4); } if (p.sit) { r.hip.position.y = .5; r.lL.rotation.x = r.lR.rotation.x = -1.5; r.sL.rotation.x = r.sR.rotation.x = 1.4; } if (p.lead) r.aL.rotation.x = r.aR.rotation.x = -.9; if (p.phone) { r.aR.rotation.set(-.8, 0, -.2); r.fR.rotation.x = -2; }
+    if (p.aim > 0) { r.torso.rotation.y = 0; r.aR.rotation.set(-1.52 - run * .24 - (p.ap || 0), .1, 0); r.fR.rotation.x = 0; r.aL.rotation.set(-1.45 - run * .24, -.55, 0); r.fL.rotation.set(-.2, 0, 0); } if (p.punch > 0) { const q = Math.sin(clamp(p.punch / .32) * Math.PI); const e = p.pn ? 'L' : 'R', o = p.pn ? 'R' : 'L'; r['a' + e].rotation.set(-.7 - q * .85, 0, 0); r['f' + e].rotation.x = -2 + q * 2; r['a' + o].rotation.set(-.8, 0, p.pn ? -.2 : .2); r['f' + o].rotation.x = -2.1; r.torso.rotation.y = (p.pn ? -1 : 1) * q * .5; }
+  }
+  render(cam, far = 190) {
+    const n = {}, m = this.m, r = this.r; for (const k in m) n[k] = 0; let L = 0, nr = 0, fr = 0;
+    const put = (k, o, h = '#fff') => { k += L; const i = n[k]++; m[k].setMatrixAt(i, o.matrixWorld); this.c.set(h); m[k].instanceColor.setXYZ(i, this.c.r, this.c.g, this.c.b); };
+    const V = []; for (const p of this.list) { if (p.hide) continue; const d = Math.hypot(p.x - cam.x, p.z - cam.z); if (d < far) V.push([d, p]); } V.sort((a, b) => a[0] - b[0]);
+    for (const [d, p] of V) {
+      L = d < YAKIN && nr < NEAR ? 0 : 1; if (L ? fr >= CAP : 0) break; L ? fr++ : nr++; this.pose(p); r.torso.scale.x = p.l.f ? .88 : 1; r.head.scale.set(p.l.f ? 1.03 : 1, p.l.f ? .94 : 1, p.l.f ? .94 : 1); r.root.updateMatrixWorld(true); const l = p.l, hat = l.hs === 'hat', kol = l.coat || l.shirt; l.boot ??= pk(BT);
+      put('torso', r.torso, l.shirt); put('hip', r.hip, l.pants); if (!l.dress) put('belt', r.hip); put('head', r.head, l.skin); if (!L) { put('yaka', r.torso, l.shirt); put('kas', r.head, l.hair); put('faceL', r.eL); put('faceR', r.eR); }
+      if (l.coat) put('ceket', r.torso, l.coat); else if (l.vest) put('vest', r.torso, l.vest); if (l.mask) put('mask', r.head, l.mask); else { if (l.beard) put('beard', r.head, l.hair); else if (!l.f && !l.dress && l.biyik !== 0 && (l.biyik ??= Math.random() < .5)) put('biyik', r.head, l.hair); if (l.tie) put('tie', r.head, l.tie); }
+      if (!p.ride) { if (l.dress) put('dress', r.hip, l.shirt); else if (l.coat) put('coat', r.hip, l.coat); }
+      if (hat) { put('hair', r.head, l.hair); put('hat', r.head, l.hatC); put('band', r.head, '#1c1210'); } else put(l.hs, r.head, l.hs === 'scarf' ? l.shirt : l.hair);
+      for (const k of ['L', 'R']) { put('arm', r['a' + k], kol); put('fore', r['f' + k], l.sleeve ? kol : l.skin); put('hand' + k, r['f' + k], l.skin); put('leg', r['l' + k], l.pants); put('shin', r['s' + k], l.pants); put('boot', r['s' + k], l.boot); } if (p.gun && p.aim > 0) put(p.rifle ? 'rifle' : 'gun', r.fR);
+    }
+    for (const k in m) { m[k].count = n[k]; if (n[k]) { m[k].instanceMatrix.needsUpdate = true; m[k].instanceColor.needsUpdate = true; } }
+  }
+}
+export function moveOnFoot(p, ax, az, sp, dt) {
+  const l = Math.hypot(ax, az); let hit = false; if (l > .05) { p.v += (sp * Math.min(1, l) - p.v) * Math.min(1, dt * 9); p.yaw += wrapA(Math.atan2(ax, az) - p.yaw) * Math.min(1, dt * 10); hit = W.step(p, ax / l * p.v * dt, az / l * p.v * dt, .32, p.y, 1.35); } else { p.v = Math.max(0, p.v - dt * 16); W.push(p, p.x, p.z, .32, p.y); }
+  const g = height(p.x, p.z); if (W.isWater(p.x, p.z)) { p.swim = 1; p.air = 0; p.y = W.WL - .1; } else if (p.swim) { p.swim = 0; p.y = g; } else if (p.air) { p.vy -= 19 * dt; p.y += p.vy * dt; if (p.y <= g) { p.y = g; p.air = 0; } } else if (g < p.y - .7) { p.air = 1; p.vy = 0; } else p.y = g; return hit;
+}
